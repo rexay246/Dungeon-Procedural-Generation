@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: SimpleRandomWalkParam_SmallRoom
   m_EditorClassIdentifier: Assembly-CSharp::SimpleRandomWalkData
   iterations: 50
-  walkLength: 15
+  walkLength: 10
   startRandomlyEachIteration: 0

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 public static class WallGenerator
@@ -9,56 +10,24 @@ public static class WallGenerator
         var basicWallPositions = FindWallsInDirections(floorPositions, Direction2D.cardinalDirectionsList);
         var cornerWallPositions = FindWallsInDirections(floorPositions, Direction2D.diagonalDirectionsList);
 
-        CreateBasicWall(tilemapVisualizer, basicWallPositions, floorPositions);
-        CreateCornerWall(tilemapVisualizer, cornerWallPositions, floorPositions);
-    }
-
-    private static void CreateCornerWall(TilemapVisualizer tilemapVisualizer, HashSet<Vector2Int> cornerWallPositions, 
-        HashSet<Vector2Int> floorPositions)
-    {
-        foreach (var pos in cornerWallPositions)
-        {
-            string neighborsBinaryType = BuildNeighborBinaryType(Direction2D.eightDirectionsList, floorPositions, pos);
-            tilemapVisualizer.PaintCornerTile(pos, neighborsBinaryType);
-        }
-    }
-
-    private static void CreateBasicWall(TilemapVisualizer tilemapVisualizer, HashSet<Vector2Int> basicWallPositions, 
-        HashSet<Vector2Int> floorPositions)
-    {
         foreach (var pos in basicWallPositions)
-        {
-            string neighborsBinaryType = BuildNeighborBinaryType(Direction2D.cardinalDirectionsList, floorPositions, pos);
-            tilemapVisualizer.PaintWallTile(pos, neighborsBinaryType);
-        }
+            tilemapVisualizer.PaintWallTile(pos, BuildBinaryNeighbourMask(Direction2D.cardinalDirectionsList, floorPositions, pos));
+
+        foreach (var pos in cornerWallPositions)
+            tilemapVisualizer.PaintCornerTile(pos, BuildBinaryNeighbourMask(Direction2D.eightDirectionsList, floorPositions, pos));
     }
 
-    private static string BuildNeighborBinaryType(List<Vector2Int> directionList, HashSet<Vector2Int> floorPositions, Vector2Int position)
+    private static string BuildBinaryNeighbourMask(List<Vector2Int> directions, HashSet<Vector2Int> floor, Vector2Int pos)
     {
-        string neighborsBinaryType = string.Empty;
-
-        foreach (var direction in directionList)
-        {
-            var neighborPosition = position + direction;
-
-            neighborsBinaryType += (floorPositions.Contains(neighborPosition)) ? "1" : "0";
-        }
-
-        return neighborsBinaryType;
+        return string.Concat(directions.Select(dir => floor.Contains(pos + dir) ? "1" : "0"));
     }
 
     private static HashSet<Vector2Int> FindWallsInDirections(HashSet<Vector2Int> floorPositions, List<Vector2Int> directionsList)
     {
-        HashSet<Vector2Int> wallPos = new HashSet<Vector2Int>();
-        foreach (var pos in floorPositions)
-        {
-            foreach (var dir in directionsList)
-            {
-                var neighborPos = pos + dir;
-                if (!floorPositions.Contains(neighborPos))
-                    wallPos.Add(neighborPos);
-            }
-        }
-        return wallPos;
+        return floorPositions
+            .SelectMany(pos => directionsList
+                .Select(dir => pos + dir)
+                .Where(neighbour => !floorPositions.Contains(neighbour)))
+            .ToHashSet();
     }
 }

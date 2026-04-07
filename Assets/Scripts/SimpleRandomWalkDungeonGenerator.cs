@@ -8,14 +8,12 @@ public class SimpleRandomWalkDungeonGenerator : AbstractDungeonGenerator
     [SerializeField]
     protected SimpleRandomWalkData randomWalkParams;
 
-
     protected override void RunProceduralGeneration()
     {
         HashSet<Vector2Int> floorPositions = RunRandomWalk(randomWalkParams, startPosition);
         tilemapVisualizer.Clear();
         tilemapVisualizer.PaintFloorTiles(floorPositions);
         WallGenerator.CreateWallsFromFloorPositions(tilemapVisualizer, floorPositions);
-        movePlayer(floorPositions.ElementAt(UnityEngine.Random.Range(0, floorPositions.Count)));
     }
 
     protected HashSet<Vector2Int> RunRandomWalk(SimpleRandomWalkData parameters, Vector2Int pos)

@@ -18,5 +18,9 @@ public class RandomDungeonGeneratorEditor : Editor
         {
             generator.GenerateDungeonMap();
         }
+        if (GUILayout.Button("Clear Dungeon"))
+        {
+            generator.ClearDungeonMap();
+        }
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using static UnityEditor.PlayerSettings;
 
 public class CorridorFirstDungeonGenerator : SimpleRandomWalkDungeonGenerator
 {
@@ -15,14 +16,9 @@ public class CorridorFirstDungeonGenerator : SimpleRandomWalkDungeonGenerator
     private Dictionary<Vector2Int, HashSet<Vector2Int>> roomsDictionary = 
         new Dictionary<Vector2Int, HashSet<Vector2Int>>();
 
-    private HashSet<Vector2Int> floorPositions, corridorPositions;
+    private HashSet<Vector2Int> corridorPositions;
 
     protected override void RunProceduralGeneration()
-    {
-        GenerateCorriderFirst();
-    }
-
-    private void GenerateCorriderFirst()
     {
         roomsDictionary.Clear();
         HashSet<Vector2Int> floorPositions = new HashSet<Vector2Int>();
@@ -45,7 +41,6 @@ public class CorridorFirstDungeonGenerator : SimpleRandomWalkDungeonGenerator
 
         tilemapVisualizer.PaintFloorTiles(floorPositions);
         WallGenerator.CreateWallsFromFloorPositions(tilemapVisualizer, floorPositions);
-        movePlayer(floorPositions.ElementAt(UnityEngine.Random.Range(0, floorPositions.Count)));
     }
 
     private List<Vector2Int> IncreaseCorridorBrush(List<Vector2Int> corridor)
@@ -69,39 +64,25 @@ public class CorridorFirstDungeonGenerator : SimpleRandomWalkDungeonGenerator
         foreach (var position in deadEnds)
         {
             if (!roomPositions.Contains(position))
-            {
-                var roomFloor = RunRandomWalk(randomWalkParams, position);
-                roomPositions.UnionWith(roomFloor);
-            }
+                roomPositions.UnionWith(RunRandomWalk(randomWalkParams, position));
         }
     }
 
     private List<Vector2Int> FindAllDeadEnds(HashSet<Vector2Int> floorPositions)
     {
-        List<Vector2Int> deadEnds = new List<Vector2Int>();
-        foreach (var position in floorPositions)
-        {
-            int neighbourCount = 0;
-            foreach (var direction in Direction2D.cardinalDirectionsList)
-            {
-                if (floorPositions.Contains(position + direction))
-                    neighbourCount++;
-            }
-            if (neighbourCount == 1)
-                deadEnds.Add(position);
-        }
-        return deadEnds;
+        return floorPositions.Where(pos =>
+            Direction2D.cardinalDirectionsList.Count(dir => floorPositions.Contains(pos + dir)) == 1
+        ).ToList();
     }
 
     private HashSet<Vector2Int> CreateRooms(HashSet<Vector2Int> potentialRoomPositions)
     {
         HashSet<Vector2Int> roomPositions = new HashSet<Vector2Int>();
         int roomToCreateCount = Mathf.RoundToInt(potentialRoomPositions.Count * roomPercent);
-        List<Vector2Int> roomToCreate = potentialRoomPositions.OrderBy(x => Guid.NewGuid()).Take(roomToCreateCount).ToList();
-        foreach (var roomPosition in roomToCreate)
+        foreach (var pos in potentialRoomPositions.OrderBy(_ => Guid.NewGuid()).Take(roomToCreateCount))
         {
-            var roomFloor = RunRandomWalk(randomWalkParams, roomPosition);
-            roomsDictionary[roomPosition] = roomFloor;
+            var roomFloor = RunRandomWalk(randomWalkParams, pos);
+            roomsDictionary[pos] = roomFloor;
             roomPositions.UnionWith(roomFloor);
         }
         return roomPositions;

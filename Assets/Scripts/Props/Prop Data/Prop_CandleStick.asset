@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c46a68d7ef926a642be65a78168200c5, type: 3}
+  m_Name: Prop_CandleStick
+  m_EditorClassIdentifier: Assembly-CSharp::Prop
+  PropSprite: {fileID: 6469849399724537483, guid: 65714773ac6aa4c478e57a8300f0122c, type: 3}
+  PropSize: {x: 1, y: 1}
+  Corner: 1
+  NearWallUP: 0
+  NearWallDown: 0
+  NearWallRight: 0
+  NearWallLeft: 0
+  Inner: 0
+  PlacementQuantityMin: 0
+  PlacementQuantityMax: 2
+  PlaceAsGroup: 0
+  GroupMinCount: 1
+  GroupMaxCount: 1

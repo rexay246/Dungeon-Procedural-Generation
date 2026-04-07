@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
-using UnityEngine.UIElements;
+using UnityEngine.UI;
 
 public class RoomFirstDungeonGenerator : SimpleRandomWalkDungeonGenerator
 {
@@ -14,14 +15,30 @@ public class RoomFirstDungeonGenerator : SimpleRandomWalkDungeonGenerator
     [SerializeField]
     [Range(0, 10)]
     private int offset = 1;
-    [SerializeField]
-    private bool randomWalkRooms = false;
 
     [SerializeField]
     private TMP_InputField RoomSize, DungeonSize;
+    [SerializeField]
+    private Toggle randomWalkRoomsToggle;
+
+    public UnityEvent OnFinishedRoomGeneration;
+
+    [SerializeField]
+    private DungeonData dungeonData;
+
+    private void Awake()
+    {
+        if (dungeonData == null)
+            dungeonData = gameObject.AddComponent<DungeonData>();
+    }
 
     protected override void RunProceduralGeneration()
     {
+        if (dungeonData == null)
+        {
+            dungeonData = gameObject.AddComponent<DungeonData>();
+        }
+
         if (RoomSize != null && int.TryParse(RoomSize.text, out int roomSize))
         {
             minRoomWidth = roomSize;
@@ -32,53 +49,74 @@ public class RoomFirstDungeonGenerator : SimpleRandomWalkDungeonGenerator
             dungeonWidth = dungeonSize;
             dungeonHeight = dungeonSize;
         }
+        dungeonData.Reset();
         CreateRooms();
-        UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+
+        UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(null);
     }
 
     private void CreateRooms()
     {
-        var roomList = ProceduralGenerationAlgorithm.BinarySpacePartitioning(new BoundsInt((Vector3Int)startPosition,
-            new Vector3Int(dungeonWidth, dungeonHeight, 0)), minRoomWidth, minRoomHeight);
-        HashSet<Vector2Int> floor = new HashSet<Vector2Int>();
+        var bounds = new BoundsInt((Vector3Int)startPosition, 
+            new Vector3Int(dungeonWidth, dungeonHeight, 0));
+        var roomList = ProceduralGenerationAlgorithm.BinarySpacePartitioning(bounds, 
+            minRoomWidth, minRoomHeight);
 
-        if (randomWalkRooms)
-            floor = CreateRoomsRandomly(roomList);
-        else 
-            floor = CreateSimpleRooms(roomList);
+        List<HashSet<Vector2Int>> roomFloors = randomWalkRoomsToggle.isOn
+            ? CreateRoomsRandomly(roomList)
+            : CreateSimpleRooms(roomList);
 
-        List<Vector2Int> roomCenters = new List<Vector2Int>();
-        foreach (var room in roomList)
+        HashSet<Vector2Int> allFloor = new HashSet<Vector2Int>();
+
+        for (int i = 0; i < roomFloors.Count; i++)
         {
-            roomCenters.Add((Vector2Int)Vector3Int.RoundToInt(room.center));
+            var center = Vector2Int.RoundToInt(roomList[i].center);
+            dungeonData.Rooms.Add(new Room(center, roomFloors[i]));
+            allFloor.UnionWith(roomFloors[i]);
         }
-        movePlayer(roomCenters[UnityEngine.Random.Range(0, roomCenters.Count)]);
-        HashSet<Vector2Int> corridors = ConnectRooms(roomCenters);
-        floor.UnionWith(corridors);
 
-        tilemapVisualizer.PaintFloorTiles(floor);
-        WallGenerator.CreateWallsFromFloorPositions(tilemapVisualizer, floor);
+        List<Vector2Int> roomCenters = dungeonData.Rooms.Select(r => 
+            Vector2Int.RoundToInt(r.RoomCenterPos)).ToList();
+        HashSet<Vector2Int> corridors = ConnectRooms(roomCenters);
+        dungeonData.Path = corridors;
+        allFloor.UnionWith(corridors);
+
+        tilemapVisualizer.PaintFloorTiles(allFloor);
+        WallGenerator.CreateWallsFromFloorPositions(tilemapVisualizer, allFloor);
+
+        OnFinishedRoomGeneration?.Invoke();
     }
 
-    private HashSet<Vector2Int> CreateRoomsRandomly(List<BoundsInt> roomList)
+    private List<HashSet<Vector2Int>> CreateRoomsRandomly(List<BoundsInt> roomList)
     {
-        HashSet<Vector2Int> floor = new HashSet<Vector2Int>();
-        for (int i = 0; i < roomList.Count; i++)
+        List<HashSet<Vector2Int>> floors = new List<HashSet<Vector2Int>>();
+        foreach (var bounds in roomList)
         {
-            var roomBounds = roomList[i];
-            var roomCenter = new Vector2Int(Mathf.RoundToInt(roomBounds.center.x), 
-                Mathf.RoundToInt(roomBounds.center.y));
-            var roomFloor = RunRandomWalk(randomWalkParams, roomCenter);
-            foreach (var position in roomFloor)
-            {
-                if (position.x >= (roomBounds.xMin + offset) && position.x <= (roomBounds.xMax - offset) 
-                    && position.y >= (roomBounds.y + offset) && position.y <= (roomBounds.yMax - offset))
-                {
-                    floor.Add(position);
-                }
-            }
+            Vector2Int center = Vector2Int.RoundToInt(bounds.center);
+            HashSet<Vector2Int> roomFloor = RunRandomWalk(randomWalkParams, center)
+                .Where(pos =>
+                    pos.x >= bounds.xMin + offset && pos.x <= bounds.xMax - offset &&
+                    pos.y >= bounds.yMin + offset && pos.y <= bounds.yMax - offset)
+                .ToHashSet();
+
+            floors.Add(roomFloor);
         }
-        return floor;
+        return floors;
+    }
+
+    private List<HashSet<Vector2Int>> CreateSimpleRooms(List<BoundsInt> roomList)
+    {
+        List<HashSet<Vector2Int>> floors = new List<HashSet<Vector2Int>>();
+        foreach (var bounds in roomList)
+        {
+            HashSet<Vector2Int> roomFloor = new HashSet<Vector2Int>();
+            for (int x = offset; x < bounds.size.x - offset; x++)
+                for (int y = offset; y < bounds.size.y - offset; y++)
+                    roomFloor.Add((Vector2Int)bounds.min + new Vector2Int(x, y));
+
+            floors.Add(roomFloor);
+        }
+        return floors;
     }
 
     private HashSet<Vector2Int> ConnectRooms(List<Vector2Int> roomCenters)
@@ -88,77 +126,32 @@ public class RoomFirstDungeonGenerator : SimpleRandomWalkDungeonGenerator
         roomCenters.Remove(currentRoomCenter);
         while (roomCenters.Count > 0)
         {
-            Vector2Int closest = FindClosestPoint(currentRoomCenter, roomCenters);
-            roomCenters.Remove(closest);
-            HashSet<Vector2Int> newCorridor = CreateCorridor(currentRoomCenter, closest);
-            currentRoomCenter = closest;
-            corridors.UnionWith(newCorridor);
+            Vector2Int nearest = roomCenters.OrderBy(c => 
+                Vector2.Distance(c, currentRoomCenter)).First();
+            roomCenters.Remove(nearest);
+            corridors.UnionWith(CreateCorridor(currentRoomCenter, nearest));
+            currentRoomCenter = nearest;
         }
         return corridors;
     }
 
-    private HashSet<Vector2Int> CreateCorridor(Vector2Int currentRoomCenter, Vector2Int destination)
+    private HashSet<Vector2Int> CreateCorridor(Vector2Int start, Vector2Int destination)
     {
         HashSet<Vector2Int> corridor = new HashSet<Vector2Int>();
-        var position = currentRoomCenter;
-        corridor.Add(position);
-        while (position.y != destination.y)
+        Vector2Int pos = start;
+        corridor.Add(pos);
+
+        while (pos.y != destination.y)
         {
-            if (destination.y > position.y)
-            {
-                position += Vector2Int.up;
-            }
-            else if (destination.y < position.y)
-            {
-                position += Vector2Int.down;
-            }
-            corridor.Add(position);
+            pos.y += (destination.y > pos.y) ? 1 : -1;
+            corridor.Add(pos);
         }
-        while (position.x != destination.x)
+        while (pos.x != destination.x)
         {
-            if (destination.x > position.x)
-            {
-                position += Vector2Int.right;
-            }
-            else if (destination.x < position.x)
-            {
-                position += Vector2Int.left;
-            }
-            corridor.Add(position);
+            pos.x += (destination.x > pos.x) ? 1 : -1;
+            corridor.Add(pos);
         }
+
         return corridor;
-    }
-
-    private Vector2Int FindClosestPoint(Vector2Int currentRoomCenter, List<Vector2Int> roomCenters)
-    {
-        Vector2Int closest = Vector2Int.zero;
-        float length = float.MaxValue;
-        foreach (var position in roomCenters)
-        {
-            float currentLength = Vector2.Distance(position, currentRoomCenter);
-            if (currentLength < length)
-            {
-                length = currentLength;
-                closest = position;
-            }
-        }
-        return closest;
-    }
-
-    private HashSet<Vector2Int> CreateSimpleRooms(List<BoundsInt> roomList)
-    {
-        HashSet<Vector2Int> floor = new HashSet<Vector2Int>();
-        foreach (var room in roomList)
-        {
-            for (int col = offset; col < room.size.x - offset; col++)
-            {
-                for (int row = offset; row < room.size.y - offset; row++)
-                {
-                    Vector2Int position = (Vector2Int)room.min + new Vector2Int(col, row);
-                    floor.Add(position);
-                }
-            }
-        }
-        return floor;
     }
 }
