@@ -41,11 +41,19 @@ public class RoomFirstDungeonGenerator : SimpleRandomWalkDungeonGenerator
 
         if (RoomSize != null && int.TryParse(RoomSize.text, out int roomSize))
         {
+            if (roomSize < 5)
+            {
+                roomSize = 7;
+            }
             minRoomWidth = roomSize;
             minRoomHeight = roomSize;
         }
         if (DungeonSize != null && int.TryParse(DungeonSize.text, out int dungeonSize))
         {
+            if (dungeonSize < 10)
+            {
+                roomSize = 30;
+            }
             dungeonWidth = dungeonSize;
             dungeonHeight = dungeonSize;
         }
